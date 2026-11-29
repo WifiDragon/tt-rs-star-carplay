@@ -1,0 +1,18 @@
+screen   TTStarCarPlay Customization
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "P5180 / MU1462, TT AltScreen. SD1, car parked, phone unplugged."
+    poll    0
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/mod/tt-star/gem/check.sh"
+    label   "1. Check installed version"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/mod/tt-star/gem/install.sh"
+    label   "2. Install star shortcut"
+
+script
+    value   sys 1 0x0100 "/net/mmx/fs/sda0/mod/tt-star/gem/restore.sh"
+    label   "3. Restore original TT AltScreen"
