@@ -1,0 +1,29 @@
+2020 Audi TT RS · 方向盘 ★ 与 CarPlay · 0.4.0 Day/night map
+
+适用本项目的北美 TT RS 8S，主机 MHI2_US_AU43x_P5180 / MU1462。车上须已有对应的 TT AltScreen 和 MIB2 Toolbox。0.4.0 可以从本车已验证的星键版 0.3.0（包括 SD r3 安装的版本）或该版原始 AltScreen 升级。此版本针对原厂方向盘星键分配 Day/night map。
+
+准备和安装
+
+1. 停车、挂 P 挡，保持 MMI 供电。在仪表第一个标签页进入 Vehicle settings → Steering wheel button assignment，确认选中 Day/night map。安装时断开 iPhone。
+2. 把安装包解压到 SD 卡根目录。使用原来的卡时合并 Custom 和 mod 文件夹，替换安装包内同名文件，保留已有的 mod/tt-star/tt-zoom.before 和其他用户文件。确认卡根目录下能看到 Custom/GreenMenu/tt-star.esd 及 mod/tt-star/apply.sh。
+3. 将卡插入 SD1。绿色菜单里已经有 TTStarCarPlay 时，直接打开 MQBCoding → Customization → TTStarCarPlay。首次导入时才需要在 Customization → GreenMenu 选 Install GreenMenu screens and scripts from Custom/GreenMenu，退出并重新打开绿色菜单。
+4. 选 1. Check installed version。屏幕首行应有 TTStarCarPlay 0.4.0 Day/night map。车上已有 r3 时，末行以 READY - 0.3.0 installed 开头。车上是原始 AltScreen 时，末行以 READY - original AltScreen installed 开头。ALREADY INSTALLED 表示已是 0.4.0。
+5. 看见 READY 后选 2. Install star shortcut，等待末行 INSTALLED。操作期间保持供电，卡留在 SD1。通过校验后正常重启 MMI，再连 iPhone。若看到 STOP，记下文字或拍下画面。若在替换后的清理阶段报错，先用 Check 核对车上版本。卡可写时，mod/tt-star/last-run.txt 记录文件检查进度，最终结果看屏幕末行。
+
+停车验证
+
+6. 记下奥迪原厂地图当前的昼夜配色。接好 iPhone 并确认完整 CarPlay 可以手动打开，按中控 MENU 回奥迪主菜单，再短按并松开 ★。预期只回到完整 CarPlay，原厂地图配色保持原样。
+7. 在 CarPlay 应用图标页再短按 ★，包括连续短按。预期停留在当前页面。回原厂地图比较配色时，应分别检查一次短按和多次短按后的效果；只比较偶数次按键后的颜色可能看不出双触发。
+8. 断开 iPhone，等 CarPlay 会话退出，回原厂地图短按 ★。昼夜配色应照原设置切换。再接同一部手机，待 CarPlay 会话就绪，重复步骤 6 和 7。
+
+版本和恢复
+
+9. 升级前，安装器检查主机固件、已装应用、目标文件、回退文件和运行锁。原始 AltScreen 首次升级时，会将实车原件备份为 mod/tt-star/tt-zoom.before。从 0.3.0 升级时，安装器保留已有原版备份，使用包内已校验的 r3.jar 作为此次替换失败时的回退副本。
+10. 要撤销星键改动，停车挂 P 挡、断开 iPhone，在 TTStarCarPlay 选 3. Restore original TT AltScreen。RESTORED 后正常重启 MMI。恢复目标是装星键插件之前的 AltScreen，原来的全屏地图功能保留。使用新制作的卡也可通过包内原版文件恢复。恢复操作需要车机能进入绿色菜单。
+11. 若想回到之前用过的 r3 星键版，先按步骤 10 恢复原始 AltScreen，再使用之前的 0.3.0 SD r3 安装包执行 Check 和 Install。
+
+本包的 SHA256SUMS.txt 列出各文件校验值。mod/tt-star/source 下有 TT AltScreen 的许可证和原作者信息。r3 子目录保存 0.3.0 的应用修改源码、补丁及构建说明。daynight 子目录保存从已验证的 r3.jar 构建 0.4.0 的脚本和新增或替换的 Java 源文件。
+
+如需复核应用构建，先在电脑上准备 Java 17、Eclipse ECJ 3.33.0 和本车 P5180 的 HMI、按键及投屏接口类型。进入解压后的 mod/tt-star 目录，运行下面的命令。
+python3 source/daynight/build_app.py --ecj /path/to/ecj.jar --api /path/to/p5180-api.jar --base r3.jar /path/to/new-copy.jar
+将输出文件的 SHA-256 与本包 star.jar 对照。
