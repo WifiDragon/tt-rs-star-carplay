@@ -1,0 +1,3 @@
+Source code: https://github.com/Tristar10/audi-tt-8s-altscreen
+Commit: b11ce186dcab6fce7bb47d4c8ed1e0e7debc9d6d
+Licence: GPL-3.0
