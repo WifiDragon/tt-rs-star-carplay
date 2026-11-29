@@ -1,0 +1,52 @@
+Rebuilding the AltScreen button application classes on a computer
+
+This package modifies Tristar10's AltScreen application for the North American TT
+running MHI2_US_AU43x_P5180 / MU1462. Modified 2026-11-28. See LICENSE, NOTICE
+and SOURCE.txt for the upstream license, credits and revision.
+
+The pinned upstream TtPanel source is
+https://github.com/Tristar10/audi-tt-8s-altscreen/blob/b11ce186dcab6fce7bb47d4c8ed1e0e7debc9d6d/ports/tt-8s-mu1462/hmi/src/local/tt/TtPanel.java
+
+source/local/tt contains the five application sources used in this build.
+TtPanel binds the button listener when AltScreen receives its display manager.
+An explicit intermediate Object cast in an existing graphics diagnostic lets
+the old compiler accept it. With Java 8 source settings that cast alone makes
+no difference to the original panel class bytes. source/original/TtPanel.java
+contains the author's unmodified source. original/TtPanel.class is the original
+author-built class extracted from the exact baseline, retained for rollback.
+
+Build with a Java 17 runtime, Eclipse ECJ 3.33.0, and the local owner's existing
+P5180 development classpath. PANEL_TYPES and P5180_TYPES are the previously
+extracted P5180 API JARs. ALTSCREEN_BASE is the owner's baseline tt-zoom.jar.
+Set ECJ to the Eclipse compiler JAR and set CLASS_OUTPUT to a new empty
+directory outside this package. From this package directory, run on macOS or
+Linux with the five sources present.
+
+    java -jar "$ECJ" -1.4 -proc:none -g:none -nowarn -encoding UTF-8 \
+      -classpath "$PANEL_TYPES:$P5180_TYPES:$ALTSCREEN_BASE" \
+      -d "$CLASS_OUTPUT" source/local/tt/*.java
+    diff -qr classes "$CLASS_OUTPUT"
+
+ECJ emits eight classes at JVM classfile version 46.0. Two separate builds on
+the Mac produced identical files. The comparison covers every output class. Version 0.3.0 responds only to the steering-wheel star.
+
+SHA-256 of the exact build inputs used
+f7686c4960cf70c2ebc5c500a73a8cfc04541b730c18f1c5c21329889b137f45  ecj.jar
+194a8607b0c209d0526974ff34616e5a9fc0eceac66c055e60181344ffa4e1db  panel-types.jar
+a2ccc26243387c30de752e4f4376bb7f384bdf6cb353f976f61444a446b9cc8e  p5180-types.jar
+4e1446f14ba9a2fe751d76f07ebb1bf92806d12ba3510f9b6616de43623397e2  baseline tt-zoom.jar
+44d0dfe86146f4f6f87819921088aa282025aebfcc940c7288804fc476ff21b7  owner's original lsd.jxe used for APIs
+6f0a259e3a39e03d720b0ed300cda5948348940d1ef1f20c347fbc201a0c3825  source/original/TtPanel.java
+565d73736b84dbf85220a41e98f80ac3768a41009aacb97d04e2b21755fcff25  original/TtPanel.class
+
+0.2.1 corrects three buffer rewind calls in TtPanel.java. Compiling on a
+modern JDK can otherwise generate a ByteBuffer return descriptor unavailable
+on the P5180 runtime. All three calls now use java.nio.Buffer.rewind().
+For this release the complete desktop candidate, including the panel, was
+also checked against the owner's lsd.jxe with tfourj/MIB2-Patcher v1.4.0
+tools/jxe/checkrefs.py. The result was zero reported reference problems.
+
+The application release 0.3.0 maps a validated physical wheel-star gesture
+through the P5180 KeyMap to logical TEL. The application verifies the currently
+displayed terminal-0 screen before asking the P5180 projection model to open.
+See A6移植说明.txt for the upstream behavior, donor diagnostics and TT tests.

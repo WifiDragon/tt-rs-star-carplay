@@ -1,0 +1,27 @@
+A6 两项功能在 TT RS P5180 上的应用层移植
+
+参照 tfourj 的 v1.4.0。原作者的 JOKERBTN 支持把星键设为 phone；TEL2ACP 的 carplay 模式在投屏已经显示时不再切到电话。此 TT 版本实现这两个分支。原版 A6 ZIP 保留在项目的“A6_v1.4.0_原包与TT对比”目录。
+
+按键输入
+由 CarPlayKeyPanelListener 识别实车面板 4、键号 58 的短按松开，然后调用 P5180 的 KeyMap.getHmiKeyCode。实车固件中的键表将原始电话动作 3 解析为逻辑 TEL 4。CarPlayButtonActivator 只接收来自此星键手势的目标值，没有向原车投递电话按键。300 毫秒为本版短按上限，三次实测短按为 194、200、239 毫秒。
+
+界面动作
+CarPlayMenuAction 在仪表界面线程读取主终端 0 的实际屏幕，再检查活动设备是否为 CarPlay。原车日志中，34 是主菜单，400216 是 Map 页，3200000 是进入完整投屏后接通的屏幕。录到的 117 是投屏上下文，属于另一套编号。应用在主菜单和 Map 页可请求显示投屏，完整投屏已在前台、界面不可读取或设备已断开时均不发出显示请求。
+
+原版 JOKERBTN 的 11 项检查报告
+  1 项    A6 替换类缺少 TT 原类原有的 getVirtualButton 方法，本版保留 TT 原类。
+  2 项    A6 的两个类都使用 ISysApp.getChoiceModelApp。本版使用 P5180 的 IHMIServiceApp.getChoiceModel。
+  1 项    A6 直接引用旧的 KeyMap 类型。本版从 TT 的 de.audi.kbd.KeyMap 查询逻辑值。
+  3 项    A6 的按键事件构造函数、来源查询及投递方法签名与 TT 不同。本版从 DSI 回调辨别物理来源，只在应用内传递逻辑动作。
+  4 项    A6 的 VirtualButton 辅助接口涉及构造、按下、松开和旋转。本版按实车输入读取星键状态，沿用 TT 原厂语音、INFO 等功能。
+
+原版 TEL2ACP 的 3 项检查报告
+  1 项    TT 通过 HMIService.getRootWindow(0)、getCurrentScreen() 和 getID() 确认前台界面，替代 A6 的 getCurrentScreenID()。
+  2 项    A6 的 getKbdService() 和 setHKIlluminationExclusive() 用于点亮实体 TEL 背光。星键快捷方式无需设置该灯。
+
+验证
+同一台 TT RS 实车导出的 lsd.jxe 上，A6 两个原包的静态检查结果仍为 11、3，新构建的完整 TT 应用为 0。用最终候选的实际 AltScreen 入口回放 57 条本车输入，三次短按星键各产生一次显示请求。独立测试用原厂日志中的屏幕号模拟切换；在完整投屏已显示时，旧版 0.2.1 多发一次显示请求，0.3.0 发出零次。实体 TEL、NAV、独立 Drive Select 的模拟输入均没有触发本应用。桌面结果尚未验证实车原厂星键动作会否并行触发。
+
+源码依据
+https://github.com/tfourj/MIB2-Patcher/tree/v1.4.0/source/MHI2_ER_AU57x_K3663_1/JOKERBTN
+https://github.com/tfourj/MIB2-Patcher/tree/v1.4.0/source/MHI2_ER_AU57x_K3663_1/TEL2ACP

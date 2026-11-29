@@ -1,0 +1,556 @@
+Subject: [PATCH] TT P5180: map a steering-wheel star tap to the CarPlay foreground action
+Base-commit: b11ce186dcab6fce7bb47d4c8ed1e0e7debc9d6d
+
+diff --git a/ports/tt-8s-mu1462/hmi/src/local/tt/AltScreenButtons.java b/ports/tt-8s-mu1462/hmi/src/local/tt/AltScreenButtons.java
+new file mode 100644
+--- /dev/null
++++ b/ports/tt-8s-mu1462/hmi/src/local/tt/AltScreenButtons.java
+@@ -0,0 +1,109 @@
++package local.tt;
++
++import de.audi.atip.base.IFrameworkAccess;
++import org.osgi.framework.BundleContext;
++
++/** Binds the optional button listener to the framework supplied by AltScreen. */
++public final class AltScreenButtons {
++    // Callers may re-enter while OSGi is registering or removing services.
++    private static long lastRequest;
++    private static BundleContext requestedContext;
++    private static boolean updating;
++
++    // Only the thread reconciling requests touches the current binding.
++    private static BundleContext activeContext;
++    private static CarPlayButtonActivator activeButtons;
++
++    private AltScreenButtons() {
++    }
++
++    public static void attach(IFrameworkAccess framework) {
++        long request;
++        synchronized (AltScreenButtons.class) {
++            request = ++lastRequest;
++        }
++        BundleContext context = contextOf(framework);
++        synchronized (AltScreenButtons.class) {
++            // A slow lookup must not resurrect an older host after detach().
++            if (request != lastRequest) {
++                return;
++            }
++            requestedContext = context;
++            if (updating) {
++                return;
++            }
++            updating = true;
++        }
++        while (true) {
++            // Never hold our monitor while calling the host or its trackers.
++            if (activeContext != context) {
++                changeBinding(context);
++            }
++            synchronized (AltScreenButtons.class) {
++                if (context == requestedContext) {
++                    updating = false;
++                    return;
++                }
++                context = requestedContext;
++            }
++        }
++    }
++
++    public static void detach() {
++        attach(null);
++    }
++
++    private static BundleContext contextOf(IFrameworkAccess framework) {
++        if (framework != null) {
++            try {
++                return framework.getBundleCxt();
++            } catch (RuntimeException unavailable) {
++                System.err.println("TT CarPlay buttons: host context unavailable");
++            } catch (LinkageError unavailable) {
++                System.err.println("TT CarPlay buttons: host context API unavailable");
++            }
++        }
++        return null;
++    }
++
++    private static void changeBinding(BundleContext context) {
++        if (activeButtons != null) {
++            stop(activeButtons, activeContext);
++            activeButtons = null;
++            activeContext = null;
++        }
++        if (context == null) {
++            return;
++        }
++        synchronized (AltScreenButtons.class) {
++            if (context != requestedContext) {
++                return;
++            }
++        }
++        CarPlayButtonActivator buttons = null;
++        try {
++            buttons = new CarPlayButtonActivator();
++            buttons.start(context);
++            activeButtons = buttons;
++            activeContext = context;
++        } catch (Exception unavailable) {
++            System.err.println("TT CarPlay buttons: could not start listener");
++        } catch (LinkageError unavailable) {
++            System.err.println("TT CarPlay buttons: listener API unavailable");
++        } finally {
++            if (buttons != null && activeButtons == null) {
++                stop(buttons, context);
++            }
++        }
++    }
++
++    private static void stop(CarPlayButtonActivator buttons, BundleContext context) {
++        try {
++            buttons.stop(context);
++        } catch (RuntimeException unavailable) {
++            System.err.println("TT CarPlay buttons: listener cleanup incomplete");
++        } catch (LinkageError unavailable) {
++            System.err.println("TT CarPlay buttons: listener cleanup API unavailable");
++        }
++    }
++}
+diff --git a/ports/tt-8s-mu1462/hmi/src/local/tt/CarPlayButtonActivator.java b/ports/tt-8s-mu1462/hmi/src/local/tt/CarPlayButtonActivator.java
+new file mode 100644
+--- /dev/null
++++ b/ports/tt-8s-mu1462/hmi/src/local/tt/CarPlayButtonActivator.java
+@@ -0,0 +1,187 @@
++package local.tt;
++
++import de.audi.atip.base.IFrameworkAccess;
++import de.audi.atip.hmi.IHMIServiceApp;
++import de.audi.atip.hmi.event.KeyEvent;
++import de.audi.atip.hmi.event.RunnableEvent;
++import java.util.Hashtable;
++import org.dsi.ifc.base.DSIListener;
++import org.dsi.ifc.keypanel.DSIKeyPanel;
++import org.dsi.ifc.keypanel.DSIKeyPanelListener;
++import org.osgi.framework.BundleActivator;
++import org.osgi.framework.BundleContext;
++import org.osgi.framework.ServiceReference;
++import org.osgi.framework.ServiceRegistration;
++import org.osgi.util.tracker.ServiceTracker;
++import org.osgi.util.tracker.ServiceTrackerCustomizer;
++
++/** Normal OSGi bundle lifecycle for the P5180 front MMI key panel. */
++public final class CarPlayButtonActivator implements BundleActivator, ServiceTrackerCustomizer {
++    private volatile BundleContext context;
++    private volatile ServiceTracker frameworks;
++    private volatile ServiceTracker panels;
++
++    public void start(BundleContext context) throws Exception {
++        this.context = context;
++        frameworks = new ServiceTracker(context, IFrameworkAccess.class.getName(), null);
++        try {
++            frameworks.open();
++            String panelType = DSIKeyPanel.class.getName();
++            String filter = "(&(objectClass=" + panelType + ")(DEVICE_NAME=" + panelType
++                    + ")(DEVICE_INSTANCE=0))";
++            panels = new ServiceTracker(context, context.createFilter(filter), this);
++            panels.open();
++        } catch (Exception failure) {
++            stop(context);
++            throw failure;
++        }
++    }
++
++    public void stop(BundleContext context) {
++        ServiceTracker oldPanels = panels;
++        panels = null; // Invalidate queued display requests before detaching.
++        try {
++            if (oldPanels != null) {
++                oldPanels.close();
++            }
++        } finally {
++            if (frameworks != null) {
++                frameworks.close();
++                frameworks = null;
++            }
++            this.context = null;
++        }
++    }
++
++    public Object addingService(ServiceReference reference) {
++        BundleContext owner = context;
++        if (owner == null || panels == null) {
++            return null;
++        }
++        DSIKeyPanel panel = (DSIKeyPanel) owner.getService(reference);
++        if (panel == null) {
++            return null;
++        }
++        Binding binding = new Binding(owner, reference, panel);
++        boolean ready = false;
++        try {
++            binding.attach();
++            ready = true;
++            return binding;
++        } finally {
++            if (!ready) {
++                binding.close();
++            }
++        }
++    }
++
++    public void modifiedService(ServiceReference reference, Object service) {
++        ((Binding) service).listener.reset();
++    }
++
++    public void removedService(ServiceReference reference, Object service) {
++        ((Binding) service).close();
++    }
++
++    private final class Binding implements CarPlayKeyPanelListener.Output {
++        private final BundleContext owner;
++        private final ServiceReference reference;
++        private final DSIKeyPanel panel;
++        private final CarPlayKeyPanelListener listener = new CarPlayKeyPanelListener(this);
++        private ServiceRegistration registration;
++        private boolean subscribed;
++        private volatile boolean live;
++        private boolean delivering; // HMI dispatcher thread only.
++
++        Binding(BundleContext owner, ServiceReference reference, DSIKeyPanel panel) {
++            this.owner = owner;
++            this.reference = reference;
++            this.panel = panel;
++        }
++
++        void attach() {
++            Hashtable properties = new Hashtable();
++            properties.put("DEVICE_NAME", DSIKeyPanelListener.class.getName());
++            properties.put("DEVICE_INSTANCE", Integer.valueOf("0"));
++            registration = owner.registerService(DSIListener.class.getName(), listener, properties);
++            subscribed = true; // Subscription may be established before a failed return.
++            panel.setNotification(DSIKeyPanel.ATTR_KEY2, listener);
++            live = true;
++        }
++
++        private IFrameworkAccess currentFramework() {
++            ServiceTracker keyboard = panels;
++            ServiceTracker framework = frameworks;
++            if (!live || keyboard == null || framework == null || keyboard.getService() != this) {
++                return null;
++            }
++            return (IFrameworkAccess) framework.getService();
++        }
++
++        public long now() {
++            try {
++                IFrameworkAccess framework = currentFramework();
++                return framework == null ? -1L : framework.getMonotonicTime();
++            } catch (RuntimeException unavailable) {
++                return -1L;
++            }
++        }
++
++        public void onStarTarget(int logicalKey) {
++            if (logicalKey != KeyEvent.KEY_TEL) {
++                return;
++            }
++            try {
++                final IFrameworkAccess framework = currentFramework();
++                if (framework != null) {
++                    // The DSI callback and HMI models have separate dispatchers.
++                    framework.getHMIService().getEventDispatcher().postEvent(new RunnableEvent(new Runnable() {
++                        public void run() {
++                            showOnHmiThread(framework);
++                        }
++                    }));
++                }
++            } catch (RuntimeException dispatcherUnavailable) {
++                System.err.println("TT CarPlay: HMI dispatcher unavailable");
++            }
++        }
++
++        private void showOnHmiThread(IFrameworkAccess framework) {
++            if (delivering) {
++                return;
++            }
++            delivering = true;
++            try {
++                if (currentFramework() == framework) {
++                    IHMIServiceApp hmi = framework.getHmiServiceApp();
++                    CarPlayMenuAction action = new CarPlayMenuAction(
++                            hmi.getChoiceModel(CarPlayMenuAction.ACTIVE_SMARTPHONE_DEVICE_CHOICE),
++                            hmi.getChoiceModel(CarPlayMenuAction.SWITCH_TO_TERMINAL_MODE_CHOICE));
++                    action.requestFromCurrentScreen(framework.getHMIService());
++                }
++            } catch (RuntimeException modelUnavailable) {
++                System.err.println("TT CarPlay: projection menu unavailable");
++            } finally {
++                delivering = false;
++            }
++        }
++
++        void close() {
++            live = false;
++            listener.reset();
++            try {
++                if (subscribed) {
++                    panel.clearNotification(DSIKeyPanel.ATTR_KEY2, listener);
++                }
++            } finally {
++                try {
++                    if (registration != null) {
++                        registration.unregister();
++                    }
++                } finally {
++                    owner.ungetService(reference);
++                }
++            }
++        }
++    }
++}
+diff --git a/ports/tt-8s-mu1462/hmi/src/local/tt/CarPlayKeyPanelListener.java b/ports/tt-8s-mu1462/hmi/src/local/tt/CarPlayKeyPanelListener.java
+new file mode 100644
+--- /dev/null
++++ b/ports/tt-8s-mu1462/hmi/src/local/tt/CarPlayKeyPanelListener.java
+@@ -0,0 +1,100 @@
++package local.tt;
++
++import de.audi.kbd.KeyMap;
++import org.dsi.ifc.keypanel.Constants;
++import org.dsi.ifc.keypanel.DSIKeyPanelListener;
++
++/** Observes physical key notifications. The HMI owner checks the current
++ * projection on its own queue before opening CarPlay. This listener holds
++ * no key-panel service and cannot write to the panel or synthesize a key.
++ */
++public final class CarPlayKeyPanelListener implements DSIKeyPanelListener {
++    public interface Output {
++        /** Monotonic time of receipt, in milliseconds. */
++        long now();
++        void onStarTarget(int logicalKey);
++    }
++
++    private static final int VALID = 1;
++    // The three short star presses captured in this TT lasted 194 to 239 ms.
++    private static final long MAX_TAP_MS = 300;
++    private static final long IDLE = -1;
++    private static final long WAIT_FOR_RELEASE = -2;
++
++    private final Output output;
++    private long starDown = IDLE;
++    private long lastTick = IDLE;
++
++    public CarPlayKeyPanelListener(Output output) {
++        if (output == null) {
++            throw new IllegalArgumentException("A CarPlay display callback is required");
++        }
++        this.output = output;
++    }
++
++    /** Call when detaching the listener, entering standby, or losing the stream. */
++    public synchronized void reset() {
++        starDown = IDLE;
++        lastTick = IDLE;
++    }
++
++    private synchronized boolean completedTap(int panel, int key, int state, int validity) {
++        if (panel != Constants.KBD_MFW) {
++            return false;
++        }
++        long now = output.now();
++        if (validity != VALID || now < 0 || now < lastTick) {
++            reset();
++            return false;
++        }
++        lastTick = now;
++        if (key != Constants.KEY_MFW_JOKER1) {
++            if (starDown >= 0 && state != Constants.KST_RELEASED) {
++                starDown = WAIT_FOR_RELEASE;
++            }
++            return false;
++        }
++        if (state == Constants.KST_PRESSED) {
++            starDown = starDown == IDLE ? now : WAIT_FOR_RELEASE;
++            return false;
++        }
++        if (state != Constants.KST_RELEASED) {
++            starDown = WAIT_FOR_RELEASE;
++            return false;
++        }
++        long start = starDown;
++        starDown = IDLE;
++        return start >= 0 && now > start && now - start <= MAX_TAP_MS;
++    }
++
++    public void updateKey2(int panel, int key, int state, int panelTime, int validity) {
++        if (completedTap(panel, key, state, validity)) {
++            // Resolve the phone target in the TT's own key map. It is passed
++            // only to this application's action handler, never to the key panel.
++            output.onStarTarget(KeyMap.getHmiKeyCode(Constants.KEY_TEL));
++        }
++    }
++
++    public void asyncException(int code, String message, int request) {
++        reset();
++    }
++
++    // DSI requires a complete listener interface even when only ATTR_KEY2 is subscribed.
++    public void updateEncoder2(int panel, int encoder, int ticks, int time, int validity) {}
++    public void updateDisplayTurnMechStatus(int status, int validity) {}
++    public void updateRecognizerLanguage2(int panel, String language, int count, int validity) {}
++    public void updateRecognizerMode(int panel, int mode, int validity) {}
++    public void updateCharacterEvent2(int panel, String[] characters, int[] scores, int validity) {}
++    public void updateGesture2(int panel, int type, int state, boolean active, int x, int y,
++                               int dx, int dy, int time, int validity) {}
++    public void genericSettingResponse(int panel, int setting, int value) {}
++    public void updateProximity(int panel, int state, int validity) {}
++    public void updateAdvancedProximity(int panel, int area, int position, int x, int y,
++                                        int z, int dx, int dy, int elapsed, int validity) {}
++    public void lastKey(int panel, int key, int state) {}
++    public void updateKeyboardType(int type, int validity) {}
++    public void updateTouchSensitiveArea(int panel, int x, int y, int width, int height, int validity) {}
++    public void getVersionInfo(int panel, int kind, String version) {}
++    public void updateInputPanelReady(int panel, int status, int validity) {}
++    public void getProperty(int panel, int namespace, int property, int result, byte[] data) {}
++}
+diff --git a/ports/tt-8s-mu1462/hmi/src/local/tt/CarPlayMenuAction.java b/ports/tt-8s-mu1462/hmi/src/local/tt/CarPlayMenuAction.java
+new file mode 100644
+--- /dev/null
++++ b/ports/tt-8s-mu1462/hmi/src/local/tt/CarPlayMenuAction.java
+@@ -0,0 +1,74 @@
++package local.tt;
++
++import de.audi.atip.hmi.HMIService;
++import de.audi.atip.hmi.IRootWindow;
++import de.audi.atip.hmi.modelaccess.ChoiceModelApp;
++import de.audi.atip.hmi.view.Screen;
++
++/** Open P5180's projection screen in response to one explicit UI gesture.
++ * Both models belong to the same HMI instance and calls run on its UI queue.
++ */
++public final class CarPlayMenuAction {
++    static final int ACTIVE_SMARTPHONE_DEVICE_CHOICE = 4239;
++    static final int SWITCH_TO_TERMINAL_MODE_CHOICE = 4095;
++    private static final int ACTIVE_CARPLAY = 1;
++    // Terminal 0 connected this screen when the driver opened Apple CarPlay.
++    private static final int PROJECTION_SCREEN_ID = 3200000;
++
++    private final ChoiceModelApp activeDevice;
++    private final ChoiceModelApp switchToProjection;
++    private boolean dispatching;
++
++    public CarPlayMenuAction(ChoiceModelApp activeDevice, ChoiceModelApp switchToProjection) {
++        if (activeDevice == null || activeDevice.getID() != ACTIVE_SMARTPHONE_DEVICE_CHOICE
++                || switchToProjection == null || switchToProjection.getID() != SWITCH_TO_TERMINAL_MODE_CHOICE) {
++            throw new IllegalArgumentException("Expected P5180 active smartphone and projection menu models");
++        }
++        this.activeDevice = activeDevice;
++        this.switchToProjection = switchToProjection;
++    }
++
++    /** Inspect the visible screen on the same HMI queue as the menu action.
++     * The AltScreen Map page may show phone content under a separate screen ID.
++     */
++    public boolean requestFromCurrentScreen(HMIService hmi) {
++        if (hmi == null) {
++            return false;
++        }
++        IRootWindow root = hmi.getRootWindow(0);
++        Screen screen = root == null ? null : root.getCurrentScreen();
++        if (screen == null) {
++            return false;
++        }
++        int id = screen.getID();
++        return id > 0 && id != PROJECTION_SCREEN_ID && request();
++    }
++
++    /** True if the menu write returned normally. A false result is not a
++     * signal to retry: an interrupted write may already have notified the UI.
++     */
++    public boolean request() {
++        if (dispatching) {
++            return false;
++        }
++        dispatching = true;
++        try {
++            if (activeDevice.getValue() != ACTIVE_CARPLAY) {
++                return false;
++            }
++            int value = switchToProjection.getValue();
++            if ((value != 0 && value != 1) || activeDevice.getValue() != ACTIVE_CARPLAY) {
++                return false;
++            }
++            // Like the connection manager's "switch to CarPlay" button, this
++            // changes the model to issue a notification. Neither value is a
++            // statement about which screen is currently shown.
++            switchToProjection.setValue(1 - value);
++            return true;
++        } catch (RuntimeException modelUnavailable) {
++            return false;
++        } finally {
++            dispatching = false;
++        }
++    }
++}
+diff --git a/ports/tt-8s-mu1462/hmi/src/local/tt/TtPanel.java b/ports/tt-8s-mu1462/hmi/src/local/tt/TtPanel.java
+--- a/ports/tt-8s-mu1462/hmi/src/local/tt/TtPanel.java
++++ b/ports/tt-8s-mu1462/hmi/src/local/tt/TtPanel.java
+@@ -105,9 +105,23 @@
+                 if (first) {
+                     RgdBus.note("panel eal from setViewSize");
+                 }
++                bindCarPlayButtons((EALManager) o);
+             }
+         } catch (Throwable ignored) {
+         }
++    }
++
++    private static void bindCarPlayButtons(EALManager manager) {
++        de.audi.atip.base.IFrameworkAccess framework = null;
++        try {
++            HMITerminalImpl terminal = manager.getTerminal();
++            if (terminal != null) {
++                framework = terminal.getFramework();
++            }
++        } catch (RuntimeException terminalNotReady) {
++            // A later layout callback can supply the replacement terminal.
++        }
++        AltScreenButtons.attach(framework);
+     }
+ 
+     private static EALManager manager() {
+@@ -192,7 +206,7 @@
+         if (op.equals("show") && w.length >= 7) {
+             clear(m);
+             IWrappedNode3D parent = w[1].equals("screens") ? m.getScreensNode()
+-                : w[1].equals("root") ? (IWrappedNode3D) m.getMasterRoot() : m.getPartialPopupsFrontNode();
++                : w[1].equals("root") ? (IWrappedNode3D) (Object) m.getMasterRoot() : m.getPartialPopupsFrontNode();
+             if (parent == null) {
+                 return new StringBuffer("no parent node ").append(w[1]).toString();
+             }
+@@ -408,7 +422,7 @@
+         for (int i = 0; i < bw * bh; i++) {
+             buf.put(r).put(g).put(bl).put((byte) -1);
+         }
+-        buf.rewind();
++        ((java.nio.Buffer) buf).rewind();
+         TextureDescription d = m.createTextureDescription(buf, 6, bw, bh, null, new Object());
+         return m.createImage3D(parent, "ttPanelBox", d, 0, true, "ttPanel");
+     }
+@@ -1049,7 +1063,7 @@
+     private static IWrappedNode3DImage image(EALManager m, IWrappedNode3D parent, byte[] rgba, int w, int h) {
+         ByteBuffer buf = ByteBuffer.allocateDirect(rgba.length);
+         buf.put(rgba);
+-        buf.rewind();
++        ((java.nio.Buffer) buf).rewind();
+         TextureDescription d = m.createTextureDescription(buf, 6, w, h, null, new Object());
+         IWrappedNode3DImage img = m.createImage3D(parent, "ttArt", d, 0, true, "ttPanel");
+         if (img != null) {
+@@ -1551,7 +1565,7 @@
+                 }
+             }
+         }
+-        buf.rewind();
++        ((java.nio.Buffer) buf).rewind();
+     }
+ 
+     private static String describe(Object n) {
