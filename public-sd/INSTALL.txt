@@ -1,0 +1,37 @@
+Audi TT RS 8S · CarPlay star shortcut 0.4.0 · SD2
+
+This is the SD installer. Extract its Custom and mod folders at the root of the card.
+Keep existing folders and your mod/tt-star/tt-zoom.before backup when merging.
+
+Car: North American MHI2_US_AU43x_P5180 / MU1462, working CarPlay,
+MIB2 Toolbox, and the matching TT AltScreen already installed.
+First-time TT AltScreen setup:
+https://github.com/Tristar10/audi-tt-8s-altscreen#installing
+
+1. Park in P, keep the MMI powered, unplug the iPhone, and set the star button
+   to Day/night map in Vehicle settings → Steering wheel button assignment.
+2. Insert the card in SD1. In the Green Menu, open MQBCoding → Customization.
+   If TTStarCarPlay is missing, open GreenMenu, import the screens and scripts
+   from Custom/GreenMenu, then close and reopen the Green Menu.
+3. Open TTStarCarPlay and run 1. Check installed version. After READY, select
+   2. Install star shortcut. After INSTALLED, restart the MMI and reconnect
+   the iPhone. ALREADY INSTALLED means the 0.4.0 application is already present.
+4. With CarPlay connected, press MENU to go to the Audi menu, then short-press
+   the steering-wheel star. Full-screen CarPlay opens. Disconnect the phone
+   to use the same button for the factory day/night map setting.
+5. To restore the original TT AltScreen, park, unplug the phone, insert this
+   card and select 3. Restore original TT AltScreen. Restart after RESTORED.
+
+这是可直接解压到 SD 卡的安装包。将 Custom 和 mod 两个文件夹合并到卡根目录，
+保留已有的 mod/tt-star/tt-zoom.before 备份。车机须为北美 P5180 / MU1462，
+并已装好匹配的 TT AltScreen 与 MIB2 Toolbox，原厂 CarPlay 可正常使用。
+
+停车挂 P 挡并保持 MMI 供电，拔掉手机，将原厂星键设为 Day/night map。
+把卡插入 SD1，在绿色菜单 MQBCoding → Customization → TTStarCarPlay 里先选
+1. Check installed version。看到 READY 后选 2. Install star shortcut。
+显示 INSTALLED 后重启 MMI，再接回手机。显示 ALREADY INSTALLED 表示车上已有 0.4.0。
+首次导入菜单及从原厂车机开始的步骤见项目首页的中文说明。
+恢复原版 AltScreen 时，停车、断开手机，在同一菜单选 3. Restore original TT AltScreen，
+等到 RESTORED 后重启。
+
+https://github.com/WifiDragon/tt-rs-star-carplay#中文说明
