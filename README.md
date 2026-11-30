@@ -4,12 +4,14 @@ Short-press the steering-wheel ★ in the Audi menu to open full-screen CarPlay.
 
 **[Download the ready-to-use SD installer](https://github.com/WifiDragon/tt-rs-star-carplay/releases/download/v0.4.0-sd2/TT-RS-P5180-StarOnly-0.4.0-SD2.zip)** · [中文说明](#中文说明)
 
+This shortcut extends **Tristar10’s TT AltScreen**. Its cockpit display comes from the TT port of **aberbic’s Audi Virtual Cockpit AltScreen**, built on **harman-f’s CarPlay secondary-screen work**. **tfourj’s Audi A6** project showed how a steering-wheel button could call up CarPlay. On the TT RS we adapted the star button to P5180, kept the map colours steady while CarPlay is connected, and added SD installation and restore. [Tristar10’s GitHub](https://github.com/Tristar10) · [TT AltScreen](https://github.com/Tristar10/audi-tt-8s-altscreen) · [aberbic’s Audi project](https://github.com/aberbic/Audi-MHI2-Virtual-Cockpit-Altscreen-CarPlay-AndroidAuto) · [harman-f’s research](https://github.com/harman-f/mhi2_altscreen_carplay) · [tfourj’s A6 project](https://github.com/tfourj/MIB2-Patcher/tree/v1.4.0) · [Credits and project history](CREDITS.md)
+
 ## Build the same installer from an empty folder
 
-You need Git and Python 3.8 or newer. On a computer without Git, download and extract the [source ZIP](https://github.com/WifiDragon/tt-rs-star-carplay/archive/refs/tags/v0.4.0-sd2.zip), open a terminal in the extracted folder and run the last command below.
+You need Python 3.8 or newer. With Git, run the three commands below. Without Git, download and extract the source ZIP, open a terminal in the extracted folder and run the last command. Both downloads include the build files and credits. [Download the source ZIP](https://github.com/WifiDragon/tt-rs-star-carplay/archive/refs/heads/main.zip)
 
 ```sh
-git clone --branch v0.4.0-sd2 --depth 1 https://github.com/WifiDragon/tt-rs-star-carplay.git
+git clone --depth 1 https://github.com/WifiDragon/tt-rs-star-carplay.git
 cd tt-rs-star-carplay
 python3 build_sd.py
 ```
@@ -36,6 +38,8 @@ If your car already has the matching TT AltScreen or the 0.3.0 r3 star shortcut,
 
 在奥迪菜单里短按方向盘上的 **★**，就能回到全屏 CarPlay，原厂地图保持当前配色。断开 iPhone 后，★ 恢复切换地图昼夜。**0.4.0 已在北美版 2020 款 Audi TT RS 上实车验证**，车机固件为 `MHI2_US_AU43x_P5180 / MU1462`。
 
+这套插件接在 **Tristar10 的 TT AltScreen** 上。仪表地图沿用了 **aberbic** 在 Audi Virtual Cockpit 上的工作，更早的 CarPlay 副屏实现来自 **harman-f**。星键的灵感来自 **tfourj** 在奥迪 A6 上做的按键映射。我们针对 TT RS 改写了短按和界面切换逻辑，解决了打开 CarPlay 时原厂地图也跟着切换昼夜的问题，并做了可独立构建、安装和恢复的 SD 包。[Tristar10 的 GitHub](https://github.com/Tristar10) · [TT 项目](https://github.com/Tristar10/audi-tt-8s-altscreen) · [原 Audi 仪表项目](https://github.com/aberbic/Audi-MHI2-Virtual-Cockpit-Altscreen-CarPlay-AndroidAuto) · [CarPlay 副屏研究](https://github.com/harman-f/mhi2_altscreen_carplay) · [A6 按键项目](https://github.com/tfourj/MIB2-Patcher/tree/v1.4.0) · [完整致谢与改动说明](CREDITS.md)
+
 **先在电脑上做安装包。** 在空文件夹中运行页面上方的三行命令，最后一行 `python3 build_sd.py` 会生成 `TT-RS-P5180-StarOnly-0.4.0-SD2.zip`。整个过程只用公开文件，不需要接车或提供 JAR。也可以直接下载同一份成品。[下载 SD 安装包](https://github.com/WifiDragon/tt-rs-star-carplay/releases/download/v0.4.0-sd2/TT-RS-P5180-StarOnly-0.4.0-SD2.zip)
 
 **原厂车机先装 TT AltScreen。** 如果车上已有对应的 AltScreen 或星键版 r3，直接跳到下一段。第一次安装须有可用的原厂 CarPlay 和 MIB2 High Toolbox，停车挂 P 挡并保持供电。
@@ -53,4 +57,4 @@ SD2 delivers the same 0.4.0 application in a self-contained SD package. At insta
 
 ## License and credits
 
-This shortcut builds on Tristar10’s TT AltScreen port and the CarPlay work by harman-f. The project code is distributed under GPL version 3. [TT AltScreen source](https://github.com/Tristar10/audi-tt-8s-altscreen/tree/b11ce186dcab6fce7bb47d4c8ed1e0e7debc9d6d) · [License](LICENSE) · [Upstream notices](sd/mod/tt-star/source/NOTICE)
+The project code is distributed under GPL version 3. The credits cover the original authors, the Audi A6 button research, upstream navigation work and development tools. [Credits and project history / 完整致谢](CREDITS.md) · [License](LICENSE) · [Original upstream notice](sd/mod/tt-star/source/NOTICE)
